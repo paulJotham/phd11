@@ -1,0 +1,137 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entity Live Betting Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f4f4f9; }
+    header { background: #222; color: #fff; padding: 15px; text-align: center; font-size: 24px; }
+    #login { display: flex; justify-content: center; align-items: center; height: 100vh; }
+    #dashboard { display: none; padding: 20px; }
+    .card { background: white; padding: 20px; margin-bottom: 20px; border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    button { padding: 10px 20px; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+    button:hover { opacity: 0.8; }
+    #research-log { height: 200px; overflow-y: auto; background: #eee; padding: 10px; border-radius: 5px; }
+    .match { padding: 10px; border-bottom: 1px solid #ddd; }
+    .match:last-child { border: none; }
+  </style>
+</head>
+<body>
+  <header>⚡ Entity AI Betting Dashboard</header>
+
+  <!-- LOGIN -->
+  <div id="login">
+    <div class="card">
+      <h2>Login</h2>
+      <input type="text" id="username" placeholder="Username"><br><br>
+      <input type="password" id="password" placeholder="Password"><br><br>
+      <button onclick="login()">Login</button>
+      <p id="login-msg" style="color:red;"></p>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard">
+    <div class="card">
+      <h2>Daily Matches & Recommendations</h2>
+      <button onclick="fetchMatches()">Research & Build</button>
+      <button onclick="clearMatches()">Clear</button>
+      <div id="matches"></div>
+    </div>
+    <div class="card">
+      <h2>Research Log</h2>
+      <div id="research-log"></div>
+    </div>
+  </div>
+
+  <script>
+    const VALID_USER = "jotham";
+    const VALID_PASS = "324@jotham";
+
+    const apiFootballKey = "c34631730208903bcc451264e8ba3de9";
+    const oddsApiKey = "7bc46547cb059048a12cdf4ab5f7c2bc";
+
+    function login() {
+      const user = document.getElementById("username").value;
+      const pass = document.getElementById("password").value;
+      if (user === VALID_USER && pass === VALID_PASS) {
+        document.getElementById("login").style.display = "none";
+        document.getElementById("dashboard").style.display = "block";
+        logResearch("Login successful. Fetching today's matches...");
+        fetchMatches(); // auto-fetch after login
+      } else {
+        document.getElementById("login-msg").textContent = "Invalid username or password.";
+      }
+    }
+
+    function logResearch(msg) {
+      const log = document.getElementById("research-log");
+      const p = document.createElement("p");
+      p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      log.appendChild(p);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function fetchMatches() {
+      document.getElementById("matches").innerHTML = "<p>Loading matches...</p>";
+      try {
+        const today = new Date().toISOString().split("T")[0];
+        // Fetch fixtures
+        const resFixtures = await fetch(`https://v3.football.api-sports.io/fixtures?date=${today}`, {
+          headers: { "x-apisports-key": apiFootballKey }
+        });
+        const fixturesData = await resFixtures.json();
+        logResearch(`Fetched ${fixturesData.response.length} fixtures for today.`);
+
+        // Fetch odds (limited for demo)
+        const resOdds = await fetch(`https://api.the-odds-api.com/v4/sports/soccer/odds/?apiKey=${oddsApiKey}&regions=eu&markets=h2h,totals,btts`);
+        const oddsData = await resOdds.json();
+        logResearch(`Fetched odds for ${oddsData.length} matches.`);
+
+        displayMatches(fixturesData.response, oddsData);
+      } catch (err) {
+        logResearch("Error fetching matches: " + err.message);
+      }
+    }
+
+    function displayMatches(fixtures, odds) {
+      const container = document.getElementById("matches");
+      container.innerHTML = "";
+      if (!fixtures || fixtures.length === 0) {
+        container.innerHTML = "<p>No matches found today.</p>";
+        return;
+      }
+      fixtures.forEach(fix => {
+        const match = document.createElement("div");
+        match.className = "match";
+        const home = fix.teams.home.name;
+        const away = fix.teams.away.name;
+        const time = fix.fixture.date.split("T")[1].substring(0,5);
+
+        // Simplified odds lookup (could be mapped more precisely)
+        let oddsTxt = "Odds unavailable";
+        if (odds && odds.length > 0) {
+          const odd = odds.find(o => o.home_team === home && o.away_team === away);
+          if (odd && odd.bookmakers && odd.bookmakers[0]) {
+            oddsTxt = JSON.stringify(odd.bookmakers[0].markets[0].outcomes);
+          }
+        }
+
+        match.innerHTML = `<b>${home} vs ${away}</b> (${time})<br>Recommendation: Likely Over 1.5 Goals<br>Odds: ${oddsTxt}`;
+        container.appendChild(match);
+      });
+    }
+
+    function clearMatches() {
+      document.getElementById("matches").innerHTML = "";
+      logResearch("Cleared matches.");
+    }
+
+    // Daily auto-refresh (24h)
+    setInterval(fetchMatches, 1000 * 60 * 60 * 24);
+  </script>
+</body>
+</html>
